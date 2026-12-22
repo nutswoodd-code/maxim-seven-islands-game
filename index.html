@@ -111,6 +111,40 @@
   #toast.show { opacity:1; transform:translateY(0); }
   #rotateHint { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:#0b1020; color:#fff; z-index:100; font-size:18px; text-align:center; padding:30px; }
   @media (orientation: portrait) and (max-height: 520px) { #rotateHint { display:flex; } }
+  /* Phone layout: keep the HUD, task prompt and touch controls in separate bands. */
+  @media (max-width:680px) and (orientation:portrait) {
+    #hud { padding:7px 9px; gap:7px; }
+    .bars { width:min(43vw,190px); gap:4px; }
+    .bar { height:15px; border-width:1px; }
+    .bar span { font-size:10px; }
+    .stats { font-size:11px; line-height:1.35; }
+    .coinDot { width:14px; height:14px; }
+    #quest { top:48px; left:8px; right:8px; max-width:none; padding:5px 8px; font-size:11px; border-width:1px; }
+    #quest small { display:none !important; }
+    #bLeft,#bRight { width:58px; height:58px; bottom:calc(14px + env(safe-area-inset-bottom)); font-size:17px; }
+    #bLeft { left:12px; } #bRight { left:80px; }
+    #bJump { right:12px; bottom:calc(84px + env(safe-area-inset-bottom)); width:66px; height:66px; font-size:23px; }
+    #bAction { left:50%; right:auto; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); width:64px; height:64px; font-size:11px; }
+    #bAction:active,#bAction.on { transform:translateX(-50%) scale(.93); }
+    #bAttack { right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); width:66px; height:66px; font-size:12px; }
+    #bBag { right:16px; bottom:calc(158px + env(safe-area-inset-bottom)); width:46px; height:46px; font-size:19px; }
+    .modal { padding:10px; padding-bottom:max(10px,env(safe-area-inset-bottom)); align-items:center; }
+    .card { width:min(100%,440px); max-height:calc(100dvh - 20px); overflow-y:auto; overscroll-behavior:contain; padding:14px; border-radius:18px; }
+    .card h2 { font-size:18px; }
+    .card p { font-size:13px; }
+    .shopBooth { height:145px; }
+    #shopHeroCanvas { height:105px; width:72px; bottom:39px; }
+    .shopList { max-height:24dvh; }
+    .bagList,.mapList { max-height:38dvh; }
+    .menuBtn { padding:12px 15px; font-size:16px; }
+    #toast { left:12px; right:12px; top:auto; bottom:calc(92px + env(safe-area-inset-bottom)); width:auto; max-width:480px; max-height:12dvh; margin:0 auto; padding:8px 11px; border-radius:13px; font-size:13px; line-height:1.25; }
+    #toast::after { display:none; }
+  }
+  @media (max-width:680px) and (orientation:landscape) {
+    #quest { top:54px; max-width:45vw; }
+    .modal { padding:8px; }
+    .card { max-height:calc(100dvh - 16px); overflow-y:auto; }
+  }
 </style>
 </head>
 <body>
@@ -261,7 +295,8 @@ const SAVE_KEY = 'maksim_save_v1';
 const defaultSave = () => ({
   started: false, level: 1, xp: 0, coins: 0,
   hp: 70, maxHp: 70, energy: 80, maxEnergy: 80,
-  inventory: { smallFish: 0, bigFish: 0, crab: 0, apple: 0, coconut: 0, potion: 0 },
+  inventory: { smallFish: 0, bigFish: 0, pike: 0, crab: 0, apple: 0, coconut: 0, potion: 0 },
+  totalFishCaught: 0,
   learnedWords: [], mathSolved: 0, englishSolved: 0,
   island1: { gateOpen: false, friendDone: false, bossDone: false, crabsCaught: 0, fishCaught: 0 },
   unlockedIslands: [1],
@@ -985,6 +1020,7 @@ document.getElementById('bagClose').addEventListener('click', () => { bagEl.clas
 const FOODS = {
   smallFish: { name: 'Мелкая рыбка', en: 'Small fish', icon: '🐟', energy: 18, hp: 6, power: 'fish' },
   bigFish:   { name: 'Большая рыба', en: 'Big fish', icon: '🐠', energy: 38, hp: 18, power: 'fish' },
+  pike:      { name: 'Хищная щука', en: 'Predatory pike', icon: '🐟', energy: 54, hp: 28, power: 'fish' },
   crab:      { name: 'Краб', en: 'Crab', icon: '🦀', energy: 28, hp: 16, power: 'crab' },
   apple:     { name: 'Яблоко', en: 'Apple', icon: '🍎', energy: 22, hp: 10, power: 'fish' },
   coconut:   { name: 'Кокос', en: 'Coconut', icon: '🥥', energy: 32, hp: 18, power: 'fish' },
@@ -1356,12 +1392,13 @@ function startFishing(spot) {
   player.state = 'fishing'; player.stateTimer = 0;
   if (spot.waterX !== undefined) player.facing = spot.waterX >= player.x + player.w/2 ? 1 : -1;
   const rp = rodParams();
-  const zoneW = rp.zoneW;
+  const tier = Math.min(2, save.totalFishCaught || 0);
+  const zoneW = Math.max(0.13, rp.zoneW - tier * 0.045);
   const start = 0.10 + Math.random() * (0.90 - zoneW - 0.10);
   player.fishMini = { progress: 0, zoneStart: start, zoneEnd: start + zoneW, dir: 1,
-    speed: 0.65 + Math.random() * 0.2, attempts: 0, maxAttempts: rp.attempts, result: null, resultTimer: 0, flash: 0, spot: spot };
+    speed: 0.65 + Math.random() * 0.2 + tier * 0.12, attempts: 0, maxAttempts: rp.attempts, result: null, resultTimer: 0, flash: 0, spot: spot, tier };
   activeSpot = { type: 'fish', x: spot.waterX === undefined ? spot.x : spot.waterX, y: spot.y };
-  toast('🎣 Рыбалка! Нажми «Действие», когда ползунок в зелёной зоне', 2200);
+  toast(['🎣 Первая рыбка будет небольшой! Лови в зелёной зоне.', '🐠 Рыба покрупнее! Лови в зелёной зоне.', '🦈 На крючке хищная щука! Лови точно!'][tier], 2200);
   sfx('fish');
 }
 function updateFishing(dt) {
@@ -1370,13 +1407,14 @@ function updateFishing(dt) {
     fm.resultTimer -= dt;
     if (fm.resultTimer <= 0) {
       if (fm.result === 'success') {
-        const big = Math.random() < 0.35;
-        if (big) { save.inventory.bigFish++; toast('Поймана большая рыба! 🐠', 1500); }
-        else { save.inventory.smallFish++; toast('Поймана мелкая рыбка! 🐟', 1500); }
+        const catchKey = fm.tier >= 2 ? 'pike' : fm.tier === 1 ? 'bigFish' : 'smallFish';
+        const catchInfo = FOODS[catchKey];
+        save.inventory[catchKey]++;
+        save.totalFishCaught = (save.totalFishCaught || 0) + 1;
         const st = currentIslandState(); st.fishCaught++;
         if (fm.spot.left > 0) fm.spot.left--;
         save.energy = Math.max(0, save.energy - 5);
-        addXP(8); addCoins(6); toast('🎣 +6 монет за улов!', 1500); sfx('fish'); updateHUD(); updateQuest(); autosave();
+        addXP(8); addCoins(6); toast('🎣 Поймана: ' + catchInfo.name + ' ' + catchInfo.icon + ' · +6 монет', 1800); sfx('fish'); updateHUD(); updateQuest(); autosave();
       }
       player.state = 'normal'; player.fishMini = null; activeSpot = null;
     }
@@ -3035,10 +3073,14 @@ function drawFishingAtSpot(sx, sy) {
     fishY = swimY + (rodTipY-18-swimY)*lift;
   }
   ctx.save(); ctx.translate(fishX,fishY); ctx.scale(fm.result==='success'?0.82:(Math.cos(now*1.35)>=0?0.82:-0.82),.82);
-  ctx.fillStyle='#ffcb62';ctx.beginPath();ctx.ellipse(0,0,18,10,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#ff9f43';ctx.beginPath();ctx.moveTo(-15,0);ctx.lineTo(-27,-10);ctx.lineTo(-25,10);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(9,-3,3,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#173b58';ctx.beginPath();ctx.arc(10,-3,1.5,0,Math.PI*2);ctx.fill();
+  const pike = fm.tier >= 2, big = fm.tier === 1;
+  ctx.fillStyle = pike ? '#718b52' : big ? '#65b9d1' : '#ffcb62';
+  ctx.beginPath(); ctx.ellipse(0,0,pike?24:big?21:17,pike?8:big?12:9,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle = pike ? '#536c3d' : big ? '#3d92ad' : '#ff9f43';
+  ctx.beginPath();ctx.moveTo(pike?-19:-14,0);ctx.lineTo(pike?-34:-26,-10);ctx.lineTo(pike?-32:-24,10);ctx.closePath();ctx.fill();
+  if(pike){ctx.beginPath();ctx.moveTo(-5,-7);ctx.lineTo(3,-16);ctx.lineTo(9,-6);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(4,5);ctx.lineTo(11,12);ctx.lineTo(14,4);ctx.closePath();ctx.fill();}
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(pike?15:9,-3,3,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#173b58';ctx.beginPath();ctx.arc(pike?16:10,-3,1.5,0,Math.PI*2);ctx.fill();
   ctx.restore();
   // Rod is anchored to Max's hand; the fine line leads to the float in the water.
   const rodLevel=shopPreview&&shopPreview.slot==='rod'?shopPreview.level:(save.rodLevel||0);
@@ -3509,13 +3551,15 @@ function drawScreenMiniGames() {
 }
 function drawFishingOverlay() {
   const fm = player.fishMini; if (!fm) return;
-  const bw = Math.min(W * 0.72, 360), bh = 32;
-  const bx = (W - bw) / 2, by = H * 0.2;
+  const phone = W <= 680 && H > W;
+  const bw = Math.min(W * (phone ? 0.86 : 0.72), 360), bh = phone ? 27 : 32;
+  const bx = (W - bw) / 2, by = H * (phone ? 0.34 : 0.2);
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,.68)';
-  ctx.beginPath(); ctx.roundRect(bx - 18, by - 50, bw + 36, bh + 84, 18); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('Рыбалка: нажми «Действие» в зелёной зоне!', W / 2, by - 28);
+  ctx.beginPath(); ctx.roundRect(bx - (phone?10:18), by - (phone?36:50), bw + (phone?20:36), bh + (phone?62:84), 16); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold '+(phone?12:15)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const fishTitle = fm.tier >= 2 ? '🐟 Щука! Лови в зелёной зоне' : fm.tier === 1 ? '🐠 Большая рыба! Лови в зелёной зоне' : '🎣 Нажми «Действие» в зелёной зоне';
+  ctx.fillText(fishTitle, W / 2, by - (phone?18:28));
   ctx.fillStyle = '#dfe6e9'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill();
   ctx.fillStyle = '#2ecc71';
   ctx.beginPath(); ctx.roundRect(bx + fm.zoneStart * bw, by, (fm.zoneEnd - fm.zoneStart) * bw, bh, 10); ctx.fill();
@@ -3535,18 +3579,20 @@ function drawFishingOverlay() {
   ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(px, by + bh / 2 - 3, 5.5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, by + bh / 2 - 3, 2.2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ffe27a'; ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('Попытки: ' + fm.attempts + ' / ' + fm.maxAttempts, W / 2, by + bh + 22);
+  ctx.font = 'bold '+(phone?10:12)+'px sans-serif';
+  ctx.fillText('Попытки: ' + fm.attempts + ' / ' + fm.maxAttempts, W / 2, by + bh + (phone?15:22));
   ctx.restore();
 }
 function drawCrabOverlay() {
   const cm = player.crabMini; if (!cm) return;
-  const bw = Math.min(W * 0.72, 360), bh = 32;
-  const bx = (W - bw) / 2, by = H * 0.2;
+  const phone = W <= 680 && H > W;
+  const bw = Math.min(W * (phone ? 0.86 : 0.72), 360), bh = phone ? 27 : 32;
+  const bx = (W - bw) / 2, by = H * (phone ? 0.34 : 0.2);
   ctx.save();
   ctx.fillStyle = 'rgba(0,0,0,.68)';
-  ctx.beginPath(); ctx.roundRect(bx - 18, by - 50, bw + 36, bh + 92, 18); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('Лови краба сачком! Быстро нажми «Действие» 3 раза', W / 2, by - 28);
+  ctx.beginPath(); ctx.roundRect(bx - (phone?10:18), by - (phone?36:50), bw + (phone?20:36), bh + (phone?68:92), 16); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold '+(phone?12:15)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('Лови сачком! Нажми «Действие» 3 раза', W / 2, by - (phone?18:28));
   const timeLeft = 1 - cm.timer / cm.duration;
   ctx.fillStyle = '#dfe6e9'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 12); ctx.fill();
   const col = timeLeft > 0.5 ? '#2ecc71' : timeLeft > 0.25 ? '#ffb300' : '#e53935';
@@ -3563,8 +3609,8 @@ function drawCrabOverlay() {
       ctx.fillText('V', bx + i * cellW + cellW / 2, by + bh + 20);
     }
   }
-  ctx.fillStyle = '#ffe27a'; ctx.font = 'bold 12px sans-serif';
-  ctx.fillText('Нажатий: ' + cm.presses + ' / ' + cm.need, W / 2, by + bh + 46);
+  ctx.fillStyle = '#ffe27a'; ctx.font = 'bold '+(phone?10:12)+'px sans-serif';
+  ctx.fillText('Нажатий: ' + cm.presses + ' / ' + cm.need, W / 2, by + bh + (phone?42:46));
   ctx.restore();
 }
 
